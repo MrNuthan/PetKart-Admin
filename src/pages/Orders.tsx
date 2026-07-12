@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Search, Filter, Eye, MoreVertical, X } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import { useSearchParams } from "react-router-dom";
 import { cn } from "@/src/lib/utils";
 import { adminService, type AdminOrder } from "../services/adminService";
 
@@ -16,7 +17,8 @@ const statusColors: Record<string, string> = {
 export default function Orders() {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [filter, setFilter] = useState("All");
-  const [search, setSearch] = useState("");
+  const [searchParams] = useSearchParams();
+  const search = searchParams.get("search") ?? "";
   const [loading, setLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
 
@@ -73,25 +75,26 @@ export default function Orders() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold tracking-tight">Order Management</h2>
-        <span className="text-sm text-slate-500 font-medium">
+      <div className="flex items-center justify-between flex-wrap gap-4">
+        <div>
+          <h2 className="text-3xl font-serif font-black tracking-tight text-indigo-900">Order Management</h2>
+          <p className="text-slate-500 text-sm mt-1">Track and manage customer purchases, shipping, and payments.</p>
+        </div>
+        <span className="text-sm text-slate-500 bg-slate-100 px-3 py-1.5 rounded-full font-medium">
           {orders.length} total orders
         </span>
       </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="p-8 border-b border-slate-200 dark:border-slate-800 flex flex-wrap gap-6 items-center justify-between">
-          <div className="relative w-full sm:w-96">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search by ID, customer..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-12 pr-4 py-3 bg-slate-50 dark:bg-slate-800/50 border border-transparent focus:border-indigo-500/30 rounded-2xl text-sm outline-none focus:ring-4 focus:ring-indigo-500/10 transition-all"
-            />
-          </div>
+          {search ? (
+            <p className="text-sm text-slate-500">
+              Filtering by: <span className="font-bold text-slate-800">"{search}"</span>
+            </p>
+          ) : (
+            <p className="text-sm text-slate-400">Use the search bar above to filter orders.</p>
+          )}
+
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2 px-4 py-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-transparent">
               <Filter className="w-4 h-4 text-slate-400" />

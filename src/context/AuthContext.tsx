@@ -20,6 +20,7 @@ interface AuthState {
 interface AuthContextType extends AuthState {
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -56,6 +57,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (error) {
       console.error('Failed to load admin user', error);
       setAuth(prev => ({ ...prev, isLoading: false }));
+    }
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    try {
+      const res = await api.get('/users/profile/');
+      const user = res.data;
+      localStorage.setItem('admin_user', JSON.stringify(user));
+      setAuth(prev => ({
+        ...prev,
+        user,
+      }));
+    } catch (error) {
+      console.error('Failed to refresh user profile info', error);
     }
   }, []);
 
@@ -107,7 +122,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ ...auth, login, logout }}>
+    <AuthContext.Provider value={{ ...auth, login, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

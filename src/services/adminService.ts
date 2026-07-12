@@ -89,6 +89,40 @@ export interface CategoryItem {
   id: number;
   name: string;
   slug: string;
+  product_count?: number;
+}
+
+export interface AdminCartItem {
+  id: number;
+  product: number;
+  product_name: string;
+  product_price: number;
+  quantity: number;
+}
+
+export interface AdminCart {
+  id: number;
+  user: number;
+  user_email: string;
+  items: AdminCartItem[];
+  total_items: number;
+  created_at: string;
+}
+
+export interface AdminFavorite {
+  id: number;
+  user: number;
+  user_email: string;
+  product: number;
+  product_name: string;
+  product_price: number;
+  created_at: string;
+}
+
+export interface AdminGroup {
+  id: number;
+  name: string;
+  user_count: number;
 }
 
 // ─── API Functions ───────────────────────────────────────
@@ -141,6 +175,20 @@ export const adminService = {
     return res.data;
   },
 
+  createCategory: async (data: Partial<CategoryItem>): Promise<CategoryItem> => {
+    const res = await api.post('/admin/categories/', data);
+    return res.data;
+  },
+
+  updateCategory: async (id: number, data: Partial<CategoryItem>): Promise<CategoryItem> => {
+    const res = await api.patch(`/admin/categories/${id}/`, data);
+    return res.data;
+  },
+
+  deleteCategory: async (id: number): Promise<void> => {
+    await api.delete(`/admin/categories/${id}/`);
+  },
+
   // Users
   fetchUsers: async (): Promise<AdminUser[]> => {
     const res = await api.get('/admin/users/');
@@ -155,5 +203,45 @@ export const adminService = {
 
   deleteReview: async (id: number): Promise<void> => {
     await api.delete(`/admin/reviews/${id}/`);
+  },
+
+  // Carts
+  fetchCarts: async (): Promise<AdminCart[]> => {
+    const res = await api.get('/admin/carts/');
+    return res.data;
+  },
+
+  deleteCart: async (id: number): Promise<void> => {
+    await api.delete(`/admin/carts/${id}/`);
+  },
+
+  // Favorites
+  fetchFavorites: async (): Promise<AdminFavorite[]> => {
+    const res = await api.get('/admin/favorites/');
+    return res.data;
+  },
+
+  deleteFavorite: async (id: number): Promise<void> => {
+    await api.delete(`/admin/favorites/${id}/`);
+  },
+
+  // Groups
+  fetchGroups: async (): Promise<AdminGroup[]> => {
+    const res = await api.get('/admin/groups/');
+    return res.data;
+  },
+
+  createGroup: async (data: { name: string }): Promise<AdminGroup> => {
+    const res = await api.post('/admin/groups/', data);
+    return res.data;
+  },
+
+  updateGroup: async (id: number, data: { name: string }): Promise<AdminGroup> => {
+    const res = await api.patch(`/admin/groups/${id}/`, data);
+    return res.data;
+  },
+
+  deleteGroup: async (id: number): Promise<void> => {
+    await api.delete(`/admin/groups/${id}/`);
   },
 };

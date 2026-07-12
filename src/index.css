@@ -1,8 +1,40 @@
 @import "tailwindcss";
 
+@variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-serif: "Playfair Display", "Lora", Georgia, serif;
+
+  --color-primary: #4CAF50;
+  --color-secondary: #FF9800;
+
+  /* Map indigo utility classes to Pet-friendly Green */
+  --color-indigo-50: #f0fdf4;
+  --color-indigo-100: #dcfce7;
+  --color-indigo-200: #bbf7d0;
+  --color-indigo-300: #86efac;
+  --color-indigo-400: #4ade80;
+  --color-indigo-500: #22c55e;
+  --color-indigo-600: #4CAF50; /* Primary Green button/accent */
+  --color-indigo-700: #3E8E41; /* Hover Green */
+  --color-indigo-800: #2e6930;
+  --color-indigo-900: #1e4620; /* Dark forest green for headings/titles */
+  --color-indigo-950: #0f2410;
+
+  /* Map purple utility classes to CTA Orange */
+  --color-purple-50: #fff7ed;
+  --color-purple-100: #ffedd5;
+  --color-purple-200: #fed7aa;
+  --color-purple-300: #fdba74;
+  --color-purple-400: #fb923c;
+  --color-purple-500: #f97316;
+  --color-purple-600: #FF9800; /* CTA Orange */
+  --color-purple-700: #E68A00; /* Hover Orange */
+  --color-purple-800: #cc7a00;
+  --color-purple-900: #995c00;
+  --color-purple-950: #663d00;
 }
 
 @layer base {

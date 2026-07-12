@@ -8,6 +8,11 @@ import Orders from "./pages/Orders";
 import Products from "./pages/Products";
 import Users from "./pages/Users";
 import Reviews from "./pages/Reviews";
+import Categories from "./pages/Categories";
+import Carts from "./pages/Carts";
+import Favorites from "./pages/Favorites";
+import Ledger from "./pages/Ledger";
+import AdminProfile from "./pages/AdminProfile";
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, isAdmin, isLoading } = useAuth();
@@ -56,8 +61,13 @@ function AppRoutes() {
         <Route index element={<Dashboard />} />
         <Route path="orders" element={<Orders />} />
         <Route path="products" element={<Products />} />
+        <Route path="categories" element={<Categories />} />
+        <Route path="carts" element={<Carts />} />
+        <Route path="favorites" element={<Favorites />} />
         <Route path="users" element={<Users />} />
         <Route path="reviews" element={<Reviews />} />
+        <Route path="ledger" element={<Ledger />} />
+        <Route path="profile" element={<AdminProfile />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

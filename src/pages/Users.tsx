@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { Mail, Calendar, ShoppingBag, MoreVertical, Search, Shield } from "lucide-react";
 import { motion } from "motion/react";
+import { useSearchParams } from "react-router-dom";
 import { adminService, type AdminUser } from "../services/adminService";
 
 export default function Users() {
   const [users, setUsers] = useState<AdminUser[]>([]);
-  const [search, setSearch] = useState("");
+  const [searchParams] = useSearchParams();
+  const search = searchParams.get("search") ?? "";
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -41,24 +43,22 @@ export default function Users() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold tracking-tight">User Directory</h2>
-        <span className="text-sm text-slate-500 font-medium">
+      <div className="flex items-center justify-between flex-wrap gap-4">
+        <div>
+          <h2 className="text-3xl font-serif font-black tracking-tight text-indigo-900">User Directory</h2>
+          <p className="text-slate-500 text-sm mt-1">View and manage registered customer and administrator accounts.</p>
+        </div>
+        <span className="text-sm text-slate-500 bg-slate-100 px-3 py-1.5 rounded-full font-medium">
           {users.length} registered users
         </span>
       </div>
 
-      {/* Search */}
-      <div className="relative w-full sm:w-96">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-        <input
-          type="text"
-          placeholder="Search by name, email..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full pl-12 pr-4 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500/30 transition-all"
-        />
-      </div>
+      {/* Search display (driven by global search bar) */}
+      {search && (
+        <p className="text-sm text-slate-500">
+          Showing results for <span className="font-semibold text-slate-700">"{search}"</span>
+        </p>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredUsers.map((user, i) => (

@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { Star, Trash2, MessageSquare, Filter, Search } from "lucide-react";
 import { motion } from "motion/react";
+import { useSearchParams } from "react-router-dom";
 import { adminService, type AdminReview } from "../services/adminService";
 
 export default function Reviews() {
   const [reviews, setReviews] = useState<AdminReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [ratingFilter, setRatingFilter] = useState("All");
-  const [search, setSearch] = useState("");
+  const [searchParams] = useSearchParams();
+  const search = searchParams.get("search") ?? "";
 
   useEffect(() => {
     adminService
@@ -60,18 +62,11 @@ export default function Reviews() {
   return (
     <div className="space-y-8">
       <div className="flex items-center justify-between flex-wrap gap-4">
-        <h2 className="text-3xl font-bold tracking-tight">Product Reviews</h2>
+        <div>
+          <h2 className="text-3xl font-serif font-black tracking-tight text-indigo-900">Product Reviews</h2>
+          <p className="text-slate-500 text-sm mt-1">Monitor, approve, and manage customer product ratings and reviews.</p>
+        </div>
         <div className="flex items-center gap-4">
-          <div className="relative w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search reviews..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20"
-            />
-          </div>
           <div className="flex items-center gap-2">
             <Filter className="w-4 h-4 text-slate-400" />
             <select

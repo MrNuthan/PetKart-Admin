@@ -1,6 +1,18 @@
-import React, { useEffect, useState } from "react";
-import { Plus, Search, Edit2, Trash2, X, Upload, Image as ImageIcon } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Plus,
+  Edit2,
+  Trash2,
+  X,
+  Upload,
+  FolderTree,
+  Image as ImageIcon,
+  ChevronDown,
+  ChevronRight,
+  MoreVertical,
+} from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import { useSearchParams } from "react-router-dom";
 import { cn } from "@/src/lib/utils";
 import { adminService, type AdminProduct, type CategoryItem } from "../services/adminService";
 
@@ -8,9 +20,12 @@ export default function Products() {
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<AdminProduct | null>(null);
+  const [collapsedCats, setCollapsedCats] = useState<Set<string>>(new Set());
+
+  const [searchParams] = useSearchParams();
+  const search = searchParams.get("search") ?? "";
 
   // Form state
   const [form, setForm] = useState({
@@ -23,25 +38,23 @@ export default function Products() {
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
-    loadData();
+    (async () => {
+      try {
+        const [prods, cats] = await Promise.all([
+          adminService.fetchProducts(),
+          adminService.fetchCategories(),
+        ]);
+        setProducts(prods);
+        setCategories(cats);
+      } catch (e) {
+        console.error("Failed to load products", e);
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, []);
 
-  const loadData = async () => {
-    try {
-      const [prods, cats] = await Promise.all([
-        adminService.fetchProducts(),
-        adminService.fetchCategories(),
-      ]);
-      setProducts(prods);
-      setCategories(cats);
-    } catch (err) {
-      console.error("Failed to load products", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const openCreateModal = () => {
+  const openCreate = () => {
     setEditProduct(null);
     setForm({ name: "", slug: "", description: "", price: "", stock: "", category: "", featured: false });
     setImageFile(null);
@@ -50,74 +63,48 @@ export default function Products() {
     setModalOpen(true);
   };
 
-  const openEditModal = (product: AdminProduct) => {
-    setEditProduct(product);
+  const openEdit = (p: AdminProduct) => {
+    setEditProduct(p);
     setForm({
-      name: product.name,
-      slug: product.slug,
-      description: product.description,
-      price: product.price.toString(),
-      stock: product.stock.toString(),
-      category: product.category.toString(),
-      featured: product.featured,
+      name: p.name, slug: p.slug, description: p.description,
+      price: p.price.toString(), stock: p.stock.toString(),
+      category: p.category.toString(), featured: p.featured,
     });
     setImageFile(null);
-    setImagePreview(product.image || null);
+    setImagePreview(p.image || null);
     setFormError("");
     setModalOpen(true);
   };
 
-  const autoSlug = (name: string) => {
-    return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  };
-
-  const handleNameChange = (name: string) => {
-    setForm(prev => ({
-      ...prev,
-      name,
-      slug: editProduct ? prev.slug : autoSlug(name),
-    }));
-  };
-
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setImageFile(file);
-      setImagePreview(URL.createObjectURL(file));
-    }
-  };
+  const autoSlug = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError("");
     setSaving(true);
-
+    setFormError("");
     try {
-      const formData = new FormData();
-      formData.append("name", form.name);
-      formData.append("slug", form.slug);
-      formData.append("description", form.description);
-      formData.append("price", form.price);
-      formData.append("stock", form.stock);
-      formData.append("category", form.category);
-      formData.append("featured", form.featured.toString());
-      if (imageFile) {
-        formData.append("image", imageFile);
-      }
+      const fd = new FormData();
+      fd.append("name", form.name);
+      fd.append("slug", form.slug);
+      fd.append("description", form.description);
+      fd.append("price", form.price);
+      fd.append("stock", form.stock);
+      fd.append("category", form.category);
+      fd.append("featured", form.featured.toString());
+      if (imageFile) fd.append("image", imageFile);
 
       if (editProduct) {
-        const updated = await adminService.updateProduct(editProduct.id, formData);
+        const updated = await adminService.updateProduct(editProduct.id, fd);
         setProducts(products.map(p => p.id === editProduct.id ? updated : p));
       } else {
-        const created = await adminService.createProduct(formData);
+        const created = await adminService.createProduct(fd);
         setProducts([created, ...products]);
       }
       setModalOpen(false);
     } catch (err: any) {
-      const detail = err?.response?.data;
-      if (detail && typeof detail === "object") {
-        const msgs = Object.entries(detail).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`);
-        setFormError(msgs.join("; "));
+      const d = err?.response?.data;
+      if (d && typeof d === "object") {
+        setFormError(Object.entries(d).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`).join("; "));
       } else {
         setFormError("Failed to save product. Please check all fields.");
       }
@@ -127,19 +114,50 @@ export default function Products() {
   };
 
   const deleteProduct = async (id: number) => {
-    if (!confirm("Are you sure you want to delete this product?")) return;
-    try {
-      await adminService.deleteProduct(id);
-      setProducts(products.filter(p => p.id !== id));
-    } catch (err) {
-      console.error("Failed to delete product", err);
-    }
+    if (!confirm("Delete this product?")) return;
+    await adminService.deleteProduct(id);
+    setProducts(products.filter(p => p.id !== id));
   };
 
-  const filteredProducts = products.filter(p =>
-    p.name.toLowerCase().includes(search.toLowerCase()) ||
-    p.category_name?.toLowerCase().includes(search.toLowerCase())
-  );
+  const toggleCat = (cat: string) => {
+    setCollapsedCats(prev => {
+      const next = new Set(prev);
+      next.has(cat) ? next.delete(cat) : next.add(cat);
+      return next;
+    });
+  };
+
+  // Filter + group
+  const filtered = useMemo(() => {
+    if (!search) return products;
+    const q = search.toLowerCase();
+    return products.filter(p =>
+      p.name.toLowerCase().includes(q) ||
+      (p.category_name ?? "").toLowerCase().includes(q)
+    );
+  }, [products, search]);
+
+  const grouped = useMemo(() => {
+    const map = new Map<string, AdminProduct[]>();
+    filtered.forEach(p => {
+      const cat = p.category_name || "Uncategorized";
+      if (!map.has(cat)) map.set(cat, []);
+      map.get(cat)!.push(p);
+    });
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      if (a === "Uncategorized") return 1;
+      if (b === "Uncategorized") return -1;
+      return a.localeCompare(b);
+    });
+  }, [filtered]);
+
+  const stockBadge = (stock: number) => {
+    if (stock === 0) return "bg-rose-100 text-rose-600";
+    if (stock <= 10) return "bg-amber-100 text-amber-700";
+    return "bg-emerald-100 text-emerald-700";
+  };
+  const stockLabel = (stock: number) =>
+    stock === 0 ? "Out of stock" : stock <= 10 ? `Low (${stock})` : `${stock} units`;
 
   if (loading) {
     return (
@@ -150,176 +168,272 @@ export default function Products() {
   }
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold tracking-tight">Product Catalog</h2>
+    <div className="space-y-6">
+      {/* Page header */}
+      <div className="flex items-center justify-between flex-wrap gap-4">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Product Inventory</h2>
+          <p className="text-slate-500 text-sm mt-0.5">
+            {products.length} products across {grouped.length} categories
+            {search && (
+              <span className="ml-2 text-indigo-600 font-semibold">· Filtering: "{search}"</span>
+            )}
+          </p>
+        </div>
         <button
-          onClick={openCreateModal}
-          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors"
+          onClick={openCreate}
+          className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold shadow-lg shadow-indigo-600/10 transition-all hover:shadow-indigo-600/20 active:scale-[0.98]"
         >
           <Plus className="w-4 h-4" />
           Add Product
         </button>
       </div>
 
-      {/* Search */}
-      <div className="relative w-full sm:w-96">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-        <input
-          type="text"
-          placeholder="Search products..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full pl-12 pr-4 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500/30 transition-all"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-        {filteredProducts.map((product, i) => (
-          <motion.div
-            key={product.id}
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: i * 0.03 }}
-            className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden"
-          >
-            <div className="aspect-square relative overflow-hidden bg-slate-100 dark:bg-slate-800">
-              {product.image ? (
-                <img
-                  src={product.image}
-                  alt={product.name}
-                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <ImageIcon className="w-12 h-12 text-slate-300 dark:text-slate-600" />
-                </div>
-              )}
-              <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      {grouped.length === 0 ? (
+        <div className="text-center py-20 bg-white rounded-2xl border border-dashed border-slate-300">
+          <FolderTree className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+          <h3 className="text-base font-semibold text-slate-700">No products found</h3>
+          <p className="text-slate-400 mt-1 text-sm">
+            {search ? "Try a different search term." : "Add your first product to get started."}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {grouped.map(([catName, prods]) => {
+            const isCollapsed = collapsedCats.has(catName);
+            return (
+              <div key={catName} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                {/* Category header row */}
                 <button
-                  onClick={() => openEditModal(product)}
-                  className="p-2 bg-white/90 dark:bg-slate-900/90 rounded-lg shadow-lg hover:text-indigo-600 transition-colors"
+                  onClick={() => toggleCat(catName)}
+                  className="w-full flex items-center justify-between px-5 py-3.5 border-b border-slate-100 hover:bg-slate-50/60 transition-colors"
                 >
-                  <Edit2 className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => deleteProduct(product.id)}
-                  className="p-2 bg-white/90 dark:bg-slate-900/90 rounded-lg shadow-lg hover:text-red-600 transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-              {product.featured && (
-                <div className="absolute top-2 left-2 px-2 py-1 bg-amber-500 text-white text-[10px] font-bold uppercase rounded-lg">
-                  Featured
-                </div>
-              )}
-            </div>
-            <div className="p-4">
-              <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
-                {product.category_name}
-              </p>
-              <h3 className="font-bold text-slate-900 dark:text-slate-100 truncate mt-1">
-                {product.name}
-              </h3>
-              <div className="mt-4 flex items-center justify-between">
-                <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                  ₹{Number(product.price).toLocaleString("en-IN")}
-                </p>
-                <p
-                  className={cn(
-                    "text-xs font-medium px-2 py-1 rounded-md",
-                    product.stock > 50
-                      ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20"
-                      : product.stock > 0
-                      ? "bg-amber-50 text-amber-600 dark:bg-amber-900/20"
-                      : "bg-rose-50 text-rose-600 dark:bg-rose-900/20"
+                  <div className="flex items-center gap-2.5">
+                    <FolderTree className="w-4 h-4 text-indigo-400 shrink-0" />
+                    <span className="text-sm font-bold text-slate-800">{catName}</span>
+                    <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+                      {prods.length}
+                    </span>
+                  </div>
+                  {isCollapsed ? (
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-400" />
                   )}
-                >
-                  {product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}
-                </p>
-              </div>
-            </div>
-          </motion.div>
-        ))}
-      </div>
+                </button>
 
-      {filteredProducts.length === 0 && (
-        <div className="text-center py-20 bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
-          <Package className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-          <h3 className="text-lg font-medium">No products found</h3>
-          <p className="text-slate-500 mt-1">Try adjusting your search or add a new product.</p>
+                {/* Product rows */}
+                <AnimatePresence initial={false}>
+                  {!isCollapsed && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <table className="w-full text-left">
+                        <thead>
+                          <tr className="bg-slate-50/60 border-b border-slate-100">
+                            <th className="pl-5 pr-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest w-12">Image</th>
+                            <th className="px-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Product</th>
+                            <th className="px-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden sm:table-cell">Price</th>
+                            <th className="px-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden md:table-cell">Stock</th>
+                            <th className="px-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden lg:table-cell">Status</th>
+                            <th className="px-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden xl:table-cell">Rating</th>
+                            <th className="pr-5 pl-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-50">
+                          {prods.map((p) => (
+                            <tr key={p.id} className="group hover:bg-slate-50/40 transition-colors">
+                              {/* Thumb */}
+                              <td className="pl-5 pr-3 py-2.5">
+                                <div className="w-10 h-10 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
+                                  {p.image ? (
+                                    <img src={p.image} alt={p.name} className="w-full h-full object-cover" />
+                                  ) : (
+                                    <div className="w-full h-full flex items-center justify-center">
+                                      <ImageIcon className="w-4 h-4 text-slate-300" />
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+
+                              {/* Name + badges */}
+                              <td className="px-3 py-2.5 max-w-[220px]">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-sm font-semibold text-slate-900 truncate">{p.name}</span>
+                                  {p.featured && (
+                                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 bg-amber-100 text-amber-600 rounded-md shrink-0">
+                                      Featured
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-slate-400 mt-0.5">ID #{p.id} · {p.slug}</p>
+                              </td>
+
+                              {/* Price */}
+                              <td className="px-3 py-2.5 hidden sm:table-cell whitespace-nowrap">
+                                <span className="text-sm font-bold text-slate-900">
+                                  ₹{Number(p.price).toLocaleString("en-IN")}
+                                </span>
+                              </td>
+
+                              {/* Stock */}
+                              <td className="px-3 py-2.5 hidden md:table-cell">
+                                <span className={cn("text-[11px] font-bold px-2 py-1 rounded-md", stockBadge(p.stock))}>
+                                  {stockLabel(p.stock)}
+                                </span>
+                              </td>
+
+                              {/* Active status */}
+                              <td className="px-3 py-2.5 hidden lg:table-cell">
+                                <span className={cn(
+                                  "text-[11px] font-bold px-2 py-1 rounded-md",
+                                  p.stock > 0 ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"
+                                )}>
+                                  {p.stock > 0 ? "Active" : "Inactive"}
+                                </span>
+                              </td>
+
+                              {/* Rating */}
+                              <td className="px-3 py-2.5 hidden xl:table-cell">
+                                <span className="text-sm font-semibold text-slate-700">
+                                  ★ {Number(p.rating ?? 0).toFixed(1)}
+                                  <span className="text-slate-400 font-normal text-xs ml-1">({p.review_count})</span>
+                                </span>
+                              </td>
+
+                              {/* Actions */}
+                              <td className="pr-5 pl-3 py-2.5 text-right">
+                                <div className="flex items-center justify-end gap-1">
+                                  <button
+                                    onClick={() => openEdit(p)}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                                    title="Edit product"
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    onClick={() => deleteProduct(p.id)}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                    title="Delete product"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {/* Create/Edit Product Modal */}
+      {/* ── Create / Edit Modal ── */}
       <AnimatePresence>
         {modalOpen && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
             onClick={() => setModalOpen(false)}
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto"
+              transition={{ duration: 0.18 }}
+              className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                <h3 className="text-lg font-bold">
+              {/* Modal header */}
+              <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="text-base font-bold text-slate-900">
                   {editProduct ? "Edit Product" : "Add New Product"}
                 </h3>
-                <button onClick={() => setModalOpen(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl">
-                  <X className="w-5 h-5" />
+                <button onClick={() => setModalOpen(false)} className="p-1.5 hover:bg-slate-100 rounded-lg">
+                  <X className="w-4 h-4 text-slate-500" />
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              {/* Modal form */}
+              <form onSubmit={handleSubmit} className="p-5 space-y-4">
                 {formError && (
-                  <div className="p-3 bg-rose-50 dark:bg-rose-900/20 rounded-xl text-sm text-rose-600 dark:text-rose-400">
-                    {formError}
-                  </div>
+                  <div className="p-3 bg-rose-50 border border-rose-100 rounded-xl text-sm text-rose-600">{formError}</div>
                 )}
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Name</label>
-                  <input required value={form.name} onChange={e => handleNameChange(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Product Name</label>
+                  <input
+                    required
+                    value={form.name}
+                    onChange={e => setForm({ ...form, name: e.target.value, slug: editProduct ? form.slug : autoSlug(e.target.value) })}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-300"
+                  />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Slug</label>
-                  <input required value={form.slug} onChange={e => setForm({...form, slug: e.target.value})}
-                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Slug</label>
+                  <input
+                    required
+                    value={form.slug}
+                    onChange={e => setForm({ ...form, slug: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-300"
+                  />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Description</label>
-                  <textarea value={form.description} onChange={e => setForm({...form, description: e.target.value})} rows={3}
-                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none" />
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Description</label>
+                  <textarea
+                    value={form.description}
+                    onChange={e => setForm({ ...form, description: e.target.value })}
+                    rows={3}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-300 resize-none"
+                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Price (₹)</label>
-                    <input required type="number" step="0.01" min="0" value={form.price} onChange={e => setForm({...form, price: e.target.value})}
-                      className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Price (₹)</label>
+                    <input
+                      required
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={form.price}
+                      onChange={e => setForm({ ...form, price: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-300"
+                    />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Stock</label>
-                    <input required type="number" min="0" value={form.stock} onChange={e => setForm({...form, stock: e.target.value})}
-                      className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Stock</label>
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      value={form.stock}
+                      onChange={e => setForm({ ...form, stock: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-300"
+                    />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Category</label>
-                  <select required value={form.category} onChange={e => setForm({...form, category: e.target.value})}
-                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20">
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Category</label>
+                  <select
+                    required
+                    value={form.category}
+                    onChange={e => setForm({ ...form, category: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-300"
+                  >
                     <option value="">Select category</option>
                     {categories.map(cat => (
                       <option key={cat.id} value={cat.id}>{cat.name}</option>
@@ -328,33 +442,47 @@ export default function Products() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Image</label>
-                  <div className="flex items-center gap-4">
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Product Image</label>
+                  <div className="flex items-center gap-3">
                     {imagePreview && (
-                      <img src={imagePreview} alt="Preview" className="w-16 h-16 rounded-xl object-cover border border-slate-200 dark:border-slate-700" />
+                      <img src={imagePreview} alt="" className="w-12 h-12 rounded-xl object-cover border border-slate-200" />
                     )}
-                    <label className="flex items-center gap-2 px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    <label className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-50 border border-slate-200 border-dashed rounded-xl text-sm cursor-pointer hover:bg-slate-100 transition-colors text-slate-600">
                       <Upload className="w-4 h-4" />
-                      {imageFile ? imageFile.name : "Choose file"}
-                      <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
+                      {imageFile ? imageFile.name : "Upload image"}
+                      <input type="file" accept="image/*" onChange={e => {
+                        const f = e.target.files?.[0];
+                        if (f) { setImageFile(f); setImagePreview(URL.createObjectURL(f)); }
+                      }} className="hidden" />
                     </label>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <input type="checkbox" id="featured" checked={form.featured} onChange={e => setForm({...form, featured: e.target.checked})}
-                    className="w-4 h-4 rounded accent-indigo-600" />
-                  <label htmlFor="featured" className="text-sm font-medium">Featured product</label>
+                  <input
+                    type="checkbox"
+                    id="featured-check"
+                    checked={form.featured}
+                    onChange={e => setForm({ ...form, featured: e.target.checked })}
+                    className="w-4 h-4 rounded accent-indigo-600"
+                  />
+                  <label htmlFor="featured-check" className="text-sm font-medium text-slate-700">Mark as featured product</label>
                 </div>
 
-                <div className="flex gap-3 pt-2">
-                  <button type="button" onClick={() => setModalOpen(false)}
-                    className="flex-1 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                <div className="flex gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold hover:bg-slate-50 transition-colors text-slate-700"
+                  >
                     Cancel
                   </button>
-                  <button type="submit" disabled={saving}
-                    className="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 transition-colors disabled:opacity-50">
-                    {saving ? "Saving..." : editProduct ? "Update Product" : "Create Product"}
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                  >
+                    {saving ? "Saving…" : editProduct ? "Update Product" : "Create Product"}
                   </button>
                 </div>
               </form>
@@ -363,14 +491,5 @@ export default function Products() {
         )}
       </AnimatePresence>
     </div>
-  );
-}
-
-function Package(props: any) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
-      <path d="m7.5 4.27 9 5.15" /><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-      <path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" />
-    </svg>
   );
 }
